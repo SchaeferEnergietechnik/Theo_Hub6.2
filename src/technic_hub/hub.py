@@ -47,16 +47,19 @@ class HubConnection:
         return bool(self._client and self._client.is_connected)
 
     async def discover(self) -> list[tuple[str, str]]:
-        devices = await BleakScanner.discover(timeout=7.0)
-        valid = [
-            device
-            for device in devices
-            if device.name
-            and device.name.casefold().startswith(
-                tuple(prefix.casefold() for prefix in HUB_NAME_PREFIXES)
+        advertised = await BleakScanner.discover(timeout=7.0, return_adv=True)
+        name_prefixes = tuple(prefix.casefold() for prefix in HUB_NAME_PREFIXES)
+        valid = []
+        for device, advertisement in advertised.values():
+            has_lwp_service = LWP_SERVICE_UUID.casefold() in {
+                service_uuid.casefold() for service_uuid in advertisement.service_uuids
+            }
+            has_known_name = bool(
+                device.name and device.name.casefold().startswith(name_prefixes)
             )
-        ]
-        return [(device.name or "Technic Hub", device.address) for device in valid]
+            if has_lwp_service or has_known_name:
+                valid.append((device.name or "Technic Hub", device.address))
+        return valid
 
     async def connect(self, address: str) -> str:
         if self.is_connected:

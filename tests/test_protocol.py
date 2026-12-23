@@ -46,13 +46,30 @@ def test_invalid_port_is_rejected() -> None:
 def test_discovery_does_not_require_advertised_service(monkeypatch: pytest.MonkeyPatch) -> None:
     async def discover(*, timeout: float, **kwargs: object) -> list[object]:
         assert timeout == 7.0
-        assert "service_uuids" not in kwargs
-        return [
-            type("Device", (), {"name": "TECHNIC HUB 1", "address": "AA"})(),
-            type("Device", (), {"name": "Unrelated", "address": "BB"})(),
-        ]
+        assert kwargs == {"return_adv": True}
+        device = type("Device", (), {"name": "TECHNIC HUB 1", "address": "AA"})()
+        unrelated = type("Device", (), {"name": "Unrelated", "address": "BB"})()
+        no_services = type("Advertisement", (), {"service_uuids": []})()
+        return {"AA": (device, no_services), "BB": (unrelated, no_services)}
 
     monkeypatch.setattr(BleakScanner, "discover", discover)
 
     assert asyncio.run(HubConnection().discover()) == [("TECHNIC HUB 1", "AA")]
+
+
+def test_discovery_finds_renamed_hub_by_service(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def discover(*, timeout: float, **kwargs: object) -> dict[str, object]:
+        device = type("Device", (), {"name": "Motor Theo", "address": "AA"})()
+        advertisement = type(
+            "Advertisement",
+            (),
+            {"service_uuids": ["00001623-1212-efde-1623-785feabcd123"]},
+        )()
+        return {"AA": (device, advertisement)}
+
+    monkeypatch.setattr(BleakScanner, "discover", discover)
+
+    assert asyncio.run(HubConnection().discover()) == [("Motor Theo", "AA")]
 
