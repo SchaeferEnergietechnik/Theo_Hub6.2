@@ -47,11 +47,14 @@ class HubConnection:
         return bool(self._client and self._client.is_connected)
 
     async def discover(self) -> list[tuple[str, str]]:
-        devices = await BleakScanner.discover(timeout=7.0, service_uuids=[LWP_SERVICE_UUID])
+        devices = await BleakScanner.discover(timeout=7.0)
         valid = [
             device
             for device in devices
-            if device.name and device.name.startswith(HUB_NAME_PREFIXES)
+            if device.name
+            and device.name.casefold().startswith(
+                tuple(prefix.casefold() for prefix in HUB_NAME_PREFIXES)
+            )
         ]
         return [(device.name or "Technic Hub", device.address) for device in valid]
 

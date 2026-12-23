@@ -1,5 +1,8 @@
+import asyncio
+
 import pytest
 
+from technic_hub.hub import BleakScanner, HubConnection
 from technic_hub.protocol import decode_sensor_value, enable_sensor, motor_power, packet
 
 
@@ -38,4 +41,18 @@ def test_decode_sensor_value(message: bytes, expected: tuple[int, int] | None) -
 def test_invalid_port_is_rejected() -> None:
     with pytest.raises(ValueError, match="A, B, C oder D"):
         motor_power("E", 10)
+
+
+def test_discovery_does_not_require_advertised_service(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def discover(*, timeout: float, **kwargs: object) -> list[object]:
+        assert timeout == 7.0
+        assert "service_uuids" not in kwargs
+        return [
+            type("Device", (), {"name": "TECHNIC HUB 1", "address": "AA"})(),
+            type("Device", (), {"name": "Unrelated", "address": "BB"})(),
+        ]
+
+    monkeypatch.setattr(BleakScanner, "discover", discover)
+
+    assert asyncio.run(HubConnection().discover()) == [("TECHNIC HUB 1", "AA")]
 
