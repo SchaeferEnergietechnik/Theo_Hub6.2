@@ -286,6 +286,13 @@ class MainWindow(QMainWindow):
     def _program_tab(self) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)
+        app_title = QLabel("Technic Hub Studio")
+        app_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        app_title.setStyleSheet(
+            "font-size: 20px; font-weight: 800; color: #175cd3; "
+            "padding: 4px 0 8px 0;"
+        )
+        layout.addWidget(app_title)
         header = QHBoxLayout()
         header.addWidget(QLabel("Programm:"))
         self.program_name = QLineEdit(self.program.name)
