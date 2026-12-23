@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 import sys
 from concurrent.futures import CancelledError, Future
 from typing import Any
@@ -15,6 +16,8 @@ from PySide6.QtGui import (
     QKeySequence,
     QPainter,
     QPixmap,
+    QPolygonF,
+    QPointF,
     QShortcut,
 )
 from PySide6.QtWidgets import (
@@ -705,6 +708,94 @@ class MainWindow(QMainWindow):
         event.accept()
 
 
+class GearIntroDialog(QDialog):
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.Dialog
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setFixedSize(660, 460)
+        self.angle = 0.0
+
+        self.animation_timer = QTimer(self)
+        self.animation_timer.setInterval(33)
+        self.animation_timer.timeout.connect(self._animate)
+        self.animation_timer.start()
+
+        QTimer.singleShot(5000, self._finish)
+
+    def _animate(self) -> None:
+        self.angle = (self.angle + 3.0) % 360.0
+        self.update()
+
+    def _finish(self) -> None:
+        self.animation_timer.stop()
+        self.accept()
+
+    def paintEvent(self, _event: object) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.fillRect(self.rect(), QColor("#f4f7fb"))
+
+        dark_blue = QColor("#123b70")
+        green = QColor("#2e8b57")
+        painter.setBrush(dark_blue)
+        painter.setPen(dark_blue)
+
+        gear_positions = (
+            (180, 150),
+            (280, 150),
+            (380, 150),
+            (280, 250),
+            (280, 350),
+        )
+        for index, (x, y) in enumerate(gear_positions):
+            direction = 1 if index % 2 == 0 else -1
+            painter.save()
+            painter.translate(x, y)
+            painter.rotate(direction * self.angle)
+            painter.drawPolygon(self._gear_polygon())
+            painter.setBrush(QColor("#ffffff"))
+            painter.setPen(QColor("#ffffff"))
+            painter.drawEllipse(QPointF(0.0, 0.0), 18, 18)
+            painter.restore()
+            painter.setBrush(dark_blue)
+            painter.setPen(dark_blue)
+
+        h_font = QFont()
+        h_font.setFamily("Arial")
+        h_font.setPointSize(150)
+        h_font.setBold(True)
+        painter.setFont(h_font)
+        painter.setPen(green)
+        painter.drawText(
+            430,
+            80,
+            180,
+            300,
+            Qt.AlignmentFlag.AlignCenter,
+            "H",
+        )
+
+        painter.end()
+
+    @staticmethod
+    def _gear_polygon() -> QPolygonF:
+        points = []
+        for tooth in range(24):
+            angle = math.radians(tooth * 15.0)
+            radius = 62.0 if tooth % 2 == 0 else 48.0
+            points.append(
+                QPointF(
+                    math.cos(angle) * radius,
+                    math.sin(angle) * radius,
+                )
+            )
+        return QPolygonF(points)
+
+
 def run() -> None:
     app = QApplication(sys.argv)
     app.setApplicationName("Technic Hub Studio")
@@ -754,6 +845,8 @@ def run() -> None:
     def finish_splash() -> None:
         splash_timer.stop()
         splash.close()
+        intro = GearIntroDialog()
+        intro.exec()
         window.show()
 
     QTimer.singleShot(1800, finish_splash)
