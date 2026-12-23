@@ -1,2 +1,0 @@
-[console_scripts]
-technic-hub-studio = technic_hub.main:run

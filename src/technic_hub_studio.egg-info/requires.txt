@@ -1,6 +1,0 @@
-bleak<2,>=0.22
-PySide6<7,>=6.7
-
-[dev]
-pytest<9,>=8
-pyinstaller<7,>=6
