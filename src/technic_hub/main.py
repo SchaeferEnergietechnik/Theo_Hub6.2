@@ -6,7 +6,7 @@ import sys
 from concurrent.futures import CancelledError, Future
 from typing import Any
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QPointF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QAction,
     QColor,
@@ -17,7 +17,6 @@ from PySide6.QtGui import (
     QPainter,
     QPixmap,
     QPolygonF,
-    QPointF,
     QShortcut,
 )
 from PySide6.QtWidgets import (
