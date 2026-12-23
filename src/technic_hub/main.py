@@ -6,7 +6,7 @@ from concurrent.futures import CancelledError, Future
 from typing import Any
 
 from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtGui import QAction, QCloseEvent, QIcon
+from PySide6.QtGui import QAction, QCloseEvent, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -252,6 +252,9 @@ class MainWindow(QMainWindow):
         save_action.triggered.connect(self._save_program)
         self.menuBar().addAction(save_action)
 
+        emergency_shortcut = QShortcut(QKeySequence("Esc"), self)
+        emergency_shortcut.activated.connect(self._emergency_stop)
+
     def _connection_bar(self) -> QHBoxLayout:
         bar = QHBoxLayout()
         self.connection_label = QLabel("● Nicht verbunden")
@@ -268,6 +271,16 @@ class MainWindow(QMainWindow):
         bar.addWidget(self.simulation)
         bar.addWidget(self.connect_button)
         bar.addWidget(self.disconnect_button)
+        emergency = QPushButton("■ NOT-STOP")
+        emergency.setMinimumHeight(52)
+        emergency.setMinimumWidth(150)
+        emergency.setStyleSheet(
+            "background-color: #d92d20; color: white; font-size: 16px; "
+            "font-weight: 800; border: 2px solid #b42318; border-radius: 8px;"
+        )
+        emergency.setToolTip("Stoppt alle Motoren sofort (Taste Esc)")
+        emergency.clicked.connect(self._emergency_stop)
+        bar.addWidget(emergency)
         return bar
 
     def _program_tab(self) -> QWidget:
@@ -588,6 +601,29 @@ class MainWindow(QMainWindow):
         if self.runner:
             self.runner.cancel()
         self.status_label.setText("Programm wird gestoppt …")
+
+    def _emergency_stop(self) -> None:
+        if self.runner:
+            self.runner.cancel()
+
+        for port, slider in self.motor_sliders.items():
+            slider.blockSignals(True)
+            slider.setValue(0)
+            slider.blockSignals(False)
+            self.motor_values[port].setText("0 %")
+
+        hub = self._active_hub()
+        if hub is not None:
+            future = self.hub.submit(self._stop_all_motors(hub))
+            future.add_done_callback(self._operation_done)
+
+        self.run_button.setEnabled(True)
+        self.stop_button.setEnabled(False)
+        self.status_label.setText("NOT-STOP: Alle Motoren wurden angehalten.")
+
+    async def _stop_all_motors(self, hub: HubConnection | SimulatorHub) -> None:
+        for port in PORTS:
+            await hub.stop_motor(port)
 
     def _run_finished(self, result: Any) -> None:
         self.run_button.setEnabled(True)
