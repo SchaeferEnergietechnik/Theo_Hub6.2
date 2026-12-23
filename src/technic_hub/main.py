@@ -5,8 +5,18 @@ import sys
 from concurrent.futures import CancelledError, Future
 from typing import Any
 
-from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtGui import QAction, QCloseEvent, QIcon, QKeySequence, QShortcut
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QAction,
+    QColor,
+    QCloseEvent,
+    QFont,
+    QIcon,
+    QKeySequence,
+    QPainter,
+    QPixmap,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -28,6 +38,7 @@ from PySide6.QtWidgets import (
     QSlider,
     QSpinBox,
     QSplitter,
+    QSplashScreen,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -698,8 +709,54 @@ def run() -> None:
     app = QApplication(sys.argv)
     app.setApplicationName("Technic Hub Studio")
     app.setOrganizationName("Schaefer Energietechnik")
+
+    splash_pixmap = QPixmap(560, 300)
+    splash_pixmap.fill(QColor("#f4f7fb"))
+    painter = QPainter(splash_pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setBrush(QColor("#175cd3"))
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.drawRoundedRect(25, 25, 510, 250, 18, 18)
+    painter.setPen(QColor("#ffffff"))
+    title_font = QFont()
+    title_font.setPointSize(24)
+    title_font.setBold(True)
+    painter.setFont(title_font)
+    painter.drawText(splash_pixmap.rect(), Qt.AlignmentFlag.AlignCenter, "Technic Hub Studio")
+    painter.end()
+
+    splash = QSplashScreen(splash_pixmap)
+    splash.show()
+    splash.showMessage(
+        "Technic Hub Studio wird gestartet...",
+        Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom,
+        QColor("#ffffff"),
+    )
+    app.processEvents()
+
     window = MainWindow()
-    window.show()
+    splash_timer = QTimer()
+    splash_timer.setInterval(180)
+    animation_state = {"step": 0}
+
+    def update_splash_message() -> None:
+        animation_state["step"] = (animation_state["step"] + 1) % 4
+        dots = "." * animation_state["step"]
+        splash.showMessage(
+            f"Technic Hub Studio wird gestartet{dots}",
+            Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom,
+            QColor("#ffffff"),
+        )
+
+    splash_timer.timeout.connect(update_splash_message)
+    splash_timer.start()
+
+    def finish_splash() -> None:
+        splash_timer.stop()
+        splash.close()
+        window.show()
+
+    QTimer.singleShot(1800, finish_splash)
     raise SystemExit(app.exec())
 
 
