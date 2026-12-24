@@ -126,7 +126,6 @@ def test_mk6_connection_broadcasts_connect_command_and_neutral_stop(monkeypatch)
 
     connection, name = asyncio.run(exercise_connection())
     assert name == "Mould King MK6.0 (Geräteplatz 2)"
-    assert publishers[0].advertisement.flags == 0x06
     first_data = publishers[0].advertisement.manufacturer_data[0]
     assert first_data.company_id == MANUFACTURER_ID
     assert first_data.data == encode_advertisement(connect_telegram(connection._app_id))

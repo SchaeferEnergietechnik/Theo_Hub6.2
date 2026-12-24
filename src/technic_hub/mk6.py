@@ -117,7 +117,6 @@ class MouldKingMK6Connection:
     async def _publish(self, telegram: bytes) -> None:
         try:
             from winrt.windows.devices.bluetooth.advertisement import (
-                BluetoothLEAdvertisementFlags,
                 BluetoothLEAdvertisementPublisher,
                 BluetoothLEAdvertisementPublisherStatus,
                 BluetoothLEManufacturerData,
@@ -139,10 +138,6 @@ class MouldKingMK6Connection:
             manufacturer_data.data = writer.detach_buffer()
 
             publisher = BluetoothLEAdvertisementPublisher()
-            publisher.advertisement.flags = (
-                BluetoothLEAdvertisementFlags.GENERAL_DISCOVERABLE_MODE
-                | BluetoothLEAdvertisementFlags.CLASSIC_NOT_SUPPORTED
-            )
             publisher.advertisement.manufacturer_data.append(manufacturer_data)
             publisher.start()
 
