@@ -796,7 +796,11 @@ class MainWindow(QMainWindow):
             self.signals.error.emit(str(exc))
 
     def _show_error(self, message: str) -> None:
-        QMessageBox.warning(self, "Technic Hub Studio", message)
+        QMessageBox.warning(
+            self,
+            "Technic Hub Studio",
+            f"Dem Inhaber Theo tut es leid, aber es steht ein Problem an: {message}",
+        )
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if self.runner:
