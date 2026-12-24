@@ -17,6 +17,7 @@ from PySide6.QtGui import (
     QPainter,
     QPixmap,
     QPolygonF,
+    QRadialGradient,
     QShortcut,
 )
 from PySide6.QtWidgets import (
@@ -813,7 +814,79 @@ class MainWindow(QMainWindow):
                 future.result(timeout=2.0)
             except Exception as exc:
                 self._show_error(f"MK6.0 konnte beim Beenden nicht sicher gestoppt werden: {exc}")
+        if self.isVisible():
+            snapshot = self.grab()
+            area = self.frameGeometry().adjusted(-150, -150, 150, 150)
+            self.hide()
+            BlackHoleDialog(snapshot, area).exec()
         event.accept()
+
+
+class BlackHoleDialog(QDialog):
+    duration_ms = 15000
+
+    def __init__(self, snapshot: QPixmap, area: Any) -> None:
+        super().__init__()
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Dialog
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setGeometry(area)
+        self.snapshot = snapshot
+        self.elapsed = 0
+
+        self.animation_timer = QTimer(self)
+        self.animation_timer.setInterval(16)
+        self.animation_timer.timeout.connect(self._animate)
+        self.animation_timer.start()
+
+    def _animate(self) -> None:
+        self.elapsed += self.animation_timer.interval()
+        if self.elapsed >= self.duration_ms:
+            self.animation_timer.stop()
+            self.accept()
+            return
+        self.update()
+
+    def paintEvent(self, _event: object) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        progress = min(1.0, self.elapsed / self.duration_ms)
+        center = QPointF(self.width() / 2, self.height() / 2)
+
+        # Das Loch wächst zuerst, danach schrumpft es mit dem verschwindenden Fenster.
+        hole = 70 * math.sin(math.pi * min(1.0, progress * 1.15)) + 8
+        glow_radius = hole * 2.4
+        glow = QRadialGradient(center, glow_radius)
+        glow.setColorAt(0.0, QColor(0, 0, 0, 255))
+        glow.setColorAt(0.42, QColor(0, 0, 0, 255))
+        glow.setColorAt(0.5, QColor(150, 80, 255, 230))
+        glow.setColorAt(0.75, QColor(46, 139, 255, 90))
+        glow.setColorAt(1.0, QColor(46, 139, 255, 0))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(glow)
+        painter.drawEllipse(center, glow_radius, glow_radius)
+
+        scale = (1.0 - progress) ** 2
+        if scale > 0.003:
+            painter.save()
+            painter.translate(center)
+            painter.rotate(progress * progress * 720)
+            painter.scale(scale, scale)
+            painter.setOpacity(1.0 - progress**3)
+            painter.drawPixmap(
+                int(-self.snapshot.deviceIndependentSize().width() / 2),
+                int(-self.snapshot.deviceIndependentSize().height() / 2),
+                self.snapshot,
+            )
+            painter.restore()
+
+        painter.setBrush(QColor(0, 0, 0))
+        painter.drawEllipse(center, hole, hole)
+        painter.end()
 
 
 class GearIntroDialog(QDialog):
