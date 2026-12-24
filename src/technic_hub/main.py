@@ -1044,10 +1044,10 @@ def run() -> None:
     def finish_splash() -> None:
         splash_timer.stop()
         splash.close()
-        intro = GearIntroDialog()
-        intro.exec()
         theo_intro = TheoAssemblyDialog()
         theo_intro.exec()
+        intro = GearIntroDialog()
+        intro.exec()
         window.show()
 
     QTimer.singleShot(1800, finish_splash)
