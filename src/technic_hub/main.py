@@ -750,8 +750,8 @@ class GearIntroDialog(QDialog):
             (280, 250),
             (280, 350),
         )
-        for index, (x, y) in enumerate(gear_positions):
-            direction = 1 if index % 2 == 0 else -1
+        gear_directions = (1, -1, 1, 1, -1)
+        for (x, y), direction in zip(gear_positions, gear_directions):
             painter.save()
             painter.translate(x, y)
             painter.rotate(direction * self.angle)
@@ -800,11 +800,6 @@ def run() -> None:
     app.setApplicationName("Technic Hub Studio")
     app.setOrganizationName("Schaefer Energietechnik")
 
-    window = MainWindow()
-
-    intro = GearIntroDialog()
-    intro.exec()
-
     splash_pixmap = QPixmap(560, 300)
     splash_pixmap.fill(QColor("#f4f7fb"))
     painter = QPainter(splash_pixmap)
@@ -829,6 +824,7 @@ def run() -> None:
     )
     app.processEvents()
 
+    window = MainWindow()
     splash_timer = QTimer()
     splash_timer.setInterval(180)
     animation_state = {"step": 0}
@@ -848,6 +844,8 @@ def run() -> None:
     def finish_splash() -> None:
         splash_timer.stop()
         splash.close()
+        intro = GearIntroDialog()
+        intro.exec()
         window.show()
 
     QTimer.singleShot(1800, finish_splash)
