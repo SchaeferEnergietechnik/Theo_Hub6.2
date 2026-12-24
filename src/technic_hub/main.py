@@ -845,43 +845,24 @@ class GearIntroDialog(QDialog):
 
         dark_blue = QColor("#123b70")
         green = QColor("#2e8b57")
-        painter.setBrush(dark_blue)
-        painter.setPen(dark_blue)
-
-        gear_positions = (
-            (180, 150),
-            (280, 150),
-            (380, 150),
-            (280, 250),
-            (280, 350),
-        )
-        gear_directions = (1, -1, 1, 1, -1)
-        for (x, y), direction in zip(gear_positions, gear_directions):
-            painter.save()
-            painter.translate(x, y)
-            painter.rotate(direction * self.angle)
-            painter.drawPolygon(self._gear_polygon())
-            painter.setBrush(QColor("#ffffff"))
-            painter.setPen(QColor("#ffffff"))
-            painter.drawEllipse(QPointF(0.0, 0.0), 18, 18)
-            painter.restore()
-            painter.setBrush(dark_blue)
-            painter.setPen(dark_blue)
-
-        h_font = QFont()
-        h_font.setFamily("Arial")
-        h_font.setPointSize(150)
-        h_font.setBold(True)
-        painter.setFont(h_font)
-        painter.setPen(green)
-        painter.drawText(
-            430,
-            80,
-            180,
-            300,
-            Qt.AlignmentFlag.AlignCenter,
-            "H",
-        )
+        spacing = 60
+        top = 190
+        t_gears = ((0, 0), (1, 0), (2, 0), (1, 1), (1, 2))
+        h_gears = ((0, 0), (0, 1), (0, 2), (1, 1), (2, 0), (2, 1), (2, 2))
+        letters = ((120, t_gears, dark_blue), (400, h_gears, green))
+        for left, grid, color in letters:
+            for col, row in grid:
+                painter.save()
+                painter.translate(left + col * spacing, top + row * spacing)
+                painter.scale(0.6, 0.6)
+                painter.rotate((1 if (col + row) % 2 == 0 else -1) * self.angle)
+                painter.setBrush(color)
+                painter.setPen(color)
+                painter.drawPolygon(self._gear_polygon())
+                painter.setBrush(QColor("#ffffff"))
+                painter.setPen(QColor("#ffffff"))
+                painter.drawEllipse(QPointF(0.0, 0.0), 18, 18)
+                painter.restore()
 
         painter.end()
 
@@ -992,6 +973,18 @@ class TheoAssemblyDialog(QDialog):
                 letter,
             )
             painter.restore()
+
+        painter.setOpacity(progress)
+        painter.setFont(QFont("Arial", 14))
+        painter.setPen(QColor("#123b70"))
+        painter.drawText(
+            0,
+            290,
+            self.width(),
+            30,
+            Qt.AlignmentFlag.AlignCenter,
+            "+ Henri",
+        )
         painter.end()
 
 
