@@ -936,30 +936,41 @@ class TheoAssemblyDialog(QDialog):
             self.width(),
             40,
             Qt.AlignmentFlag.AlignCenter,
-            "THEO wird zusammengebaut",
+            "wird zusammengebaut",
         )
 
-        letters = ("T", "H", "E", "O")
-        tile_width = 92
-        tile_height = 112
-        gap = 14
-        total_width = len(letters) * tile_width + (len(letters) - 1) * gap
+        words = ("MADE", "BY", "THEO")
+        letters = [letter for word in words for letter in word]
+        tile_width = 52
+        tile_height = 70
+        gap = 6
+        word_gap = 20
+        total_width = (
+            len(letters) * tile_width
+            + (len(letters) - 1) * gap
+            + (len(words) - 1) * word_gap
+        )
         left = (self.width() - total_width) / 2
-        target_y = 222
-        origins = (
-            (left + tile_width / 2, -tile_height),
-            (self.width() + tile_width, target_y),
-            (left + 2 * (tile_width + gap) + tile_width / 2, self.height() + tile_height),
-            (-tile_width, target_y),
-        )
+        target_y = 230
+        targets = []
+        cursor = left
+        for word_index, word in enumerate(words):
+            for _ in word:
+                targets.append(cursor + tile_width / 2)
+                cursor += tile_width + gap
+            cursor += word_gap - gap if word_index < len(words) - 1 else 0
+        progress = max(0.0, min(1.0, self.elapsed / 850))
+        eased = 1 - (1 - progress) ** 3
 
-        letter_font = QFont("Arial", 68, QFont.Weight.Bold)
-        painter.setFont(letter_font)
+        painter.setFont(QFont("Arial", 36, QFont.Weight.Bold))
         for index, letter in enumerate(letters):
-            target_x = left + index * (tile_width + gap) + tile_width / 2
-            progress = max(0.0, min(1.0, (self.elapsed - index * 300) / 850))
-            eased = 1 - (1 - progress) ** 3
-            origin_x, origin_y = origins[index]
+            target_x = targets[index]
+            origin_x, origin_y = (
+                (target_x, -tile_height),
+                (self.width() + tile_width, target_y),
+                (target_x, self.height() + tile_height),
+                (-tile_width, target_y),
+            )[index % 4]
             x = origin_x + (target_x - origin_x) * eased
             y = origin_y + (target_y - origin_y) * eased
 
@@ -968,9 +979,9 @@ class TheoAssemblyDialog(QDialog):
             painter.translate(x, y)
             painter.rotate((1 - eased) * (12 if index % 2 == 0 else -12))
             tile = (-tile_width / 2, -tile_height / 2, tile_width, tile_height)
-            painter.setBrush(QColor("#2e8b57" if index == 3 else "#123b70"))
+            painter.setBrush(QColor("#2e8b57" if index >= len(letters) - 4 else "#123b70"))
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawRoundedRect(*tile, 14, 14)
+            painter.drawRoundedRect(*tile, 10, 10)
             painter.setPen(QColor("#ffffff"))
             painter.drawText(
                 int(tile[0]),
