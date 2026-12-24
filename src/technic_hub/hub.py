@@ -8,6 +8,7 @@ from typing import Any
 from bleak import BleakClient, BleakScanner
 from bleak.backends.device import BLEDevice
 
+from .models import PORTS
 from .protocol import (
     HUB_NAME_PREFIXES,
     LWP_CHARACTERISTIC_UUID,
@@ -26,6 +27,8 @@ ErrorCallback = Callable[[str], None]
 
 
 class HubConnection:
+    motor_ports = PORTS
+
     def __init__(self) -> None:
         self._loop = asyncio.new_event_loop()
         self._thread = Thread(target=self._loop.run_forever, daemon=True)

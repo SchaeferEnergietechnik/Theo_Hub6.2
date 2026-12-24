@@ -47,6 +47,8 @@ from PySide6.QtWidgets import (
 )
 
 from .hub import HubConnection
+from .mk6 import MouldKingMK6Connection
+from .mk6_protocol import MK6_PORTS
 from .models import PORTS, Block, Program
 from .runner import ProgramRunner
 from .simulator import SimulatorHub
@@ -65,6 +67,7 @@ BLOCK_LABELS = {
 class AppSignals(QObject):
     hubs_found = Signal(object)
     connected = Signal(str)
+    connection_failed = Signal(str)
     disconnected = Signal(str)
     sensor_value = Signal(int, int)
     progress = Signal(int, str)
@@ -74,7 +77,13 @@ class AppSignals(QObject):
 
 
 class BlockDialog(QDialog):
-    def __init__(self, parent: QWidget | None = None, block: Block | None = None) -> None:
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        block: Block | None = None,
+        ports: tuple[str, ...] = PORTS,
+        sensor_supported: bool = True,
+    ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Programmschritt bearbeiten")
         self.setMinimumWidth(430)
@@ -82,11 +91,15 @@ class BlockDialog(QDialog):
         form = QFormLayout()
         self.kind = QComboBox()
         for key, label in BLOCK_LABELS.items():
+            if key == "wait_sensor" and not sensor_supported and (
+                block is None or block.kind != key
+            ):
+                continue
             self.kind.addItem(label, key)
         form.addRow("Schritttyp", self.kind)
 
         self.port = QComboBox()
-        self.port.addItems(PORTS)
+        self.port.addItems(ports)
         self.power = QSpinBox()
         self.power.setRange(-100, 100)
         self.power.setValue(50)
@@ -126,6 +139,7 @@ class BlockDialog(QDialog):
             form.addRow(label, widget)
             widget.setObjectName(label)
         self.form = form
+        self.sensor_supported = sensor_supported
 
         layout.addLayout(form)
         self.info = QLabel()
@@ -173,7 +187,11 @@ class BlockDialog(QDialog):
             text = "Das Programm pausiert, während laufende Motoren weiterlaufen."
         elif kind == "wait_sensor":
             visible = (self.port, self.comparison, self.threshold, self.timeout)
-            text = "Vorher sollte der passende Sensor an diesem Port angeschlossen sein."
+            text = (
+                "Vorher sollte der passende Sensor an diesem Port angeschlossen sein."
+                if self.sensor_supported
+                else "Dieses Gerät liefert keine Sensorwerte; der Schritt lässt sich damit nicht ausführen."
+            )
         else:
             visible = (self.repeat_steps, self.repeat_count)
             text = "Wiederholt direkt vorausgehende, normale Schritte. Die Gesamtzahl enthält den ersten Durchlauf."
@@ -222,6 +240,7 @@ class MainWindow(QMainWindow):
         self.signals = AppSignals()
         self.hub = HubConnection()
         self.hub.start()
+        self.mk6 = MouldKingMK6Connection()
         self.simulator = SimulatorHub()
         self.sensor_values: dict[str, int] = {}
         self.run_future: Future[Any] | None = None
@@ -235,6 +254,7 @@ class MainWindow(QMainWindow):
 
         self.signals.hubs_found.connect(self._choose_hub)
         self.signals.connected.connect(self._connected)
+        self.signals.connection_failed.connect(self._connection_failed)
         self.signals.disconnected.connect(self._disconnected)
         self.signals.sensor_value.connect(self._sensor_received)
         self.signals.progress.connect(self._progress)
@@ -243,6 +263,7 @@ class MainWindow(QMainWindow):
         self.signals.error.connect(self._show_error)
 
         self._build_ui()
+        self._device_type_changed()
         self._load_library()
 
     def _build_ui(self) -> None:
@@ -250,11 +271,11 @@ class MainWindow(QMainWindow):
         outer = QVBoxLayout(central)
         outer.setContentsMargins(14, 14, 14, 14)
         outer.addLayout(self._connection_bar())
-        tabs = QTabWidget()
-        tabs.addTab(self._program_tab(), "Programm")
-        tabs.addTab(self._manual_tab(), "Manuell")
-        tabs.addTab(self._sensor_tab(), "Sensoren")
-        outer.addWidget(tabs)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self._program_tab(), "Programm")
+        self.tabs.addTab(self._manual_tab(), "Manuell")
+        self.tabs.addTab(self._sensor_tab(), "Sensoren")
+        outer.addWidget(self.tabs)
         self.status_label = QLabel("Bereit. Verbinde einen Technic Hub oder aktiviere den Simulator.")
         self.status_label.setStyleSheet("padding: 7px; background: #eef2f6; border-radius: 5px;")
         outer.addWidget(self.status_label)
@@ -272,6 +293,12 @@ class MainWindow(QMainWindow):
         bar = QHBoxLayout()
         self.connection_label = QLabel("● Nicht verbunden")
         self.connection_label.setStyleSheet("font-weight: 700; color: #b42318;")
+        self.device_type = QComboBox()
+        self.device_type.addItem("LEGO Technic Hub", "lego")
+        self.device_type.addItem("Mould King MK6.0", "mk6")
+        self.device_type.currentIndexChanged.connect(self._device_type_changed)
+        self.mk6_device = QComboBox()
+        self.mk6_device.addItems(("Geräteplatz 1", "Geräteplatz 2", "Geräteplatz 3"))
         self.connect_button = QPushButton("Hub suchen && verbinden")
         self.connect_button.clicked.connect(self._discover)
         self.disconnect_button = QPushButton("Trennen")
@@ -282,6 +309,8 @@ class MainWindow(QMainWindow):
         bar.addWidget(self.connection_label)
         bar.addStretch()
         bar.addWidget(self.simulation)
+        bar.addWidget(self.device_type)
+        bar.addWidget(self.mk6_device)
         bar.addWidget(self.connect_button)
         bar.addWidget(self.disconnect_button)
         emergency = QPushButton("■ NOT-STOP")
@@ -371,7 +400,7 @@ class MainWindow(QMainWindow):
         grid = QGridLayout(tab)
         self.motor_sliders: dict[str, QSlider] = {}
         self.motor_values: dict[str, QLabel] = {}
-        for column, port in enumerate(PORTS):
+        for column, port in enumerate(MK6_PORTS):
             box = QGroupBox(f"Motor {port}")
             column_layout = QVBoxLayout(box)
             slider = QSlider(Qt.Orientation.Vertical)
@@ -428,9 +457,19 @@ class MainWindow(QMainWindow):
 
     def _discover(self) -> None:
         self.connect_button.setEnabled(False)
-        self.status_label.setText("Suche nach Technic Hubs … Stelle sicher, dass der Hub eingeschaltet ist.")
-        future = self.hub.submit(self.hub.discover())
-        future.add_done_callback(self._discovery_done)
+        if self.device_type.currentData() == "mk6":
+            device = self.mk6_device.currentIndex() + 1
+            self.status_label.setText(
+                f"Starte Bluetooth-Steuerung für MK6.0, Geräteplatz {device} …"
+            )
+            future = self.hub.submit(self.mk6.connect(device))
+            future.add_done_callback(self._connection_done)
+        else:
+            self.status_label.setText(
+                "Suche nach Technic Hubs … Stelle sicher, dass der Hub eingeschaltet ist."
+            )
+            future = self.hub.submit(self.hub.discover())
+            future.add_done_callback(self._discovery_done)
 
     def _discovery_done(self, future: Future[Any]) -> None:
         try:
@@ -471,37 +510,87 @@ class MainWindow(QMainWindow):
             name = future.result()
             self.signals.connected.emit(str(name))
         except Exception as exc:
-            self.signals.error.emit(f"Verbindung fehlgeschlagen: {exc}")
+            self.signals.connection_failed.emit(f"Verbindung fehlgeschlagen: {exc}")
+
+    def _connection_failed(self, message: str) -> None:
+        self.connect_button.setEnabled(not self.simulation.isChecked())
+        self._show_error(message)
 
     def _connected(self, name: str) -> None:
         self.connection_label.setText(f"● Verbunden: {name}")
         self.connection_label.setStyleSheet("font-weight: 700; color: #067647;")
         self.disconnect_button.setEnabled(True)
+        self.device_type.setEnabled(False)
+        self.mk6_device.setEnabled(False)
+        self.connect_button.setEnabled(False)
         self.simulation.setChecked(False)
-        self.status_label.setText("Hub verbunden. Programme und manuelle Steuerung sind bereit.")
+        self.status_label.setText("Modul verbunden. Programme und manuelle Steuerung sind bereit.")
 
     def _disconnect(self) -> None:
-        self.hub.submit(self.hub.disconnect())
+        future = self.hub.submit(self._selected_connection().disconnect())
+        future.add_done_callback(self._disconnect_done)
+
+    def _disconnect_done(self, future: Future[Any]) -> None:
+        try:
+            future.result()
+            self.signals.disconnected.emit("Verbindung getrennt.")
+        except Exception as exc:
+            self.signals.error.emit(str(exc))
 
     def _disconnected(self, message: str) -> None:
         self.connection_label.setText("● Nicht verbunden")
         self.connection_label.setStyleSheet("font-weight: 700; color: #b42318;")
         self.disconnect_button.setEnabled(False)
+        self.device_type.setEnabled(True)
+        self.mk6_device.setEnabled(True)
+        self.connect_button.setEnabled(not self.simulation.isChecked())
         self.status_label.setText(message)
+
+    def _device_type_changed(self) -> None:
+        mk6_selected = self.device_type.currentData() == "mk6"
+        self.mk6_device.setVisible(mk6_selected)
+        self.connect_button.setText(
+            "MK6.0 verbinden" if mk6_selected else "Hub suchen && verbinden"
+        )
+        connected = self.hub.is_connected or self.mk6.is_connected
+        self.connect_button.setEnabled(not self.simulation.isChecked() and not connected)
+        for port, slider in self.motor_sliders.items():
+            available = mk6_selected or port in PORTS
+            slider.setEnabled(available)
+            if not available:
+                slider.blockSignals(True)
+                slider.setValue(0)
+                slider.blockSignals(False)
+                self.motor_values[port].setText("0 %")
+        self.tabs.setTabEnabled(2, not mk6_selected)
 
     def _simulation_toggled(self, enabled: bool) -> None:
         for control in self.sensor_inputs.values():
             control.setEnabled(enabled)
-        self.connect_button.setEnabled(not enabled)
         if enabled:
             self.connection_label.setText("● Simulator aktiv")
             self.connection_label.setStyleSheet("font-weight: 700; color: #175cd3;")
             self.status_label.setText("Simulator aktiv. Sensorwerte können im Sensor-Tab verändert werden.")
-        elif not self.hub.is_connected:
+        elif not self.hub.is_connected and not self.mk6.is_connected:
             self._disconnected("Simulator deaktiviert. Kein Hub verbunden.")
+        self._device_type_changed()
+
+    def _selected_connection(self) -> HubConnection | MouldKingMK6Connection:
+        if self.device_type.currentData() == "mk6":
+            return self.mk6
+        return self.hub
+
+    def _selected_ports(self) -> tuple[str, ...]:
+        if self.device_type.currentData() == "mk6":
+            return MK6_PORTS
+        return PORTS
 
     def _add_block(self) -> None:
-        dialog = BlockDialog(self)
+        dialog = BlockDialog(
+            self,
+            ports=self._selected_ports(),
+            sensor_supported=self.device_type.currentData() != "mk6",
+        )
         if dialog.exec():
             self.program.blocks.append(dialog.result_block())
             self._refresh_blocks()
@@ -510,7 +599,12 @@ class MainWindow(QMainWindow):
         index = self.block_list.currentRow()
         if index < 0:
             return
-        dialog = BlockDialog(self, self.program.blocks[index])
+        dialog = BlockDialog(
+            self,
+            self.program.blocks[index],
+            self._selected_ports(),
+            sensor_supported=self.device_type.currentData() != "mk6",
+        )
         if dialog.exec():
             self.program.blocks[index] = dialog.result_block()
             self._refresh_blocks()
@@ -579,9 +673,11 @@ class MainWindow(QMainWindow):
         except ValueError as exc:
             self._show_error(str(exc))
 
-    def _active_hub(self) -> HubConnection | SimulatorHub | None:
+    def _active_hub(self) -> HubConnection | MouldKingMK6Connection | SimulatorHub | None:
         if self.simulation.isChecked():
             return self.simulator
+        if self.device_type.currentData() == "mk6" and self.mk6.is_connected:
+            return self.mk6
         if self.hub.is_connected:
             return self.hub
         return None
@@ -641,8 +737,11 @@ class MainWindow(QMainWindow):
         self.stop_button.setEnabled(False)
         self.status_label.setText("NOT-STOP: Alle Motoren wurden angehalten.")
 
-    async def _stop_all_motors(self, hub: HubConnection | SimulatorHub) -> None:
-        for port in PORTS:
+    async def _stop_all_motors(
+        self,
+        hub: HubConnection | MouldKingMK6Connection | SimulatorHub,
+    ) -> None:
+        for port in getattr(hub, "motor_ports", PORTS):
             await hub.stop_motor(port)
 
     def _run_finished(self, result: Any) -> None:
@@ -704,6 +803,12 @@ class MainWindow(QMainWindow):
             self.runner.cancel()
         if self.hub.is_connected:
             self.hub.submit(self.hub.disconnect())
+        if self.mk6.is_connected:
+            future = self.hub.submit(self.mk6.disconnect())
+            try:
+                future.result(timeout=2.0)
+            except Exception as exc:
+                self._show_error(f"MK6.0 konnte beim Beenden nicht sicher gestoppt werden: {exc}")
         event.accept()
 
 
@@ -795,6 +900,90 @@ class GearIntroDialog(QDialog):
         return QPolygonF(points)
 
 
+class TheoAssemblyDialog(QDialog):
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setFixedSize(660, 460)
+        self.elapsed = 0
+
+        self.animation_timer = QTimer(self)
+        self.animation_timer.setInterval(33)
+        self.animation_timer.timeout.connect(self._animate)
+        self.animation_timer.start()
+        QTimer.singleShot(4500, self._finish)
+
+    def _animate(self) -> None:
+        self.elapsed += self.animation_timer.interval()
+        self.update()
+
+    def _finish(self) -> None:
+        self.animation_timer.stop()
+        self.accept()
+
+    def paintEvent(self, _event: object) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.fillRect(self.rect(), QColor("#f4f7fb"))
+
+        heading_font = QFont("Arial", 22, QFont.Weight.Bold)
+        painter.setFont(heading_font)
+        painter.setPen(QColor("#123b70"))
+        painter.drawText(
+            0,
+            75,
+            self.width(),
+            40,
+            Qt.AlignmentFlag.AlignCenter,
+            "THEO wird zusammengebaut",
+        )
+
+        letters = ("T", "H", "E", "O")
+        tile_width = 92
+        tile_height = 112
+        gap = 14
+        total_width = len(letters) * tile_width + (len(letters) - 1) * gap
+        left = (self.width() - total_width) / 2
+        target_y = 222
+        origins = (
+            (left + tile_width / 2, -tile_height),
+            (self.width() + tile_width, target_y),
+            (left + 2 * (tile_width + gap) + tile_width / 2, self.height() + tile_height),
+            (-tile_width, target_y),
+        )
+
+        letter_font = QFont("Arial", 68, QFont.Weight.Bold)
+        painter.setFont(letter_font)
+        for index, letter in enumerate(letters):
+            target_x = left + index * (tile_width + gap) + tile_width / 2
+            progress = max(0.0, min(1.0, (self.elapsed - index * 300) / 850))
+            eased = 1 - (1 - progress) ** 3
+            origin_x, origin_y = origins[index]
+            x = origin_x + (target_x - origin_x) * eased
+            y = origin_y + (target_y - origin_y) * eased
+
+            painter.save()
+            painter.setOpacity(progress)
+            painter.translate(x, y)
+            painter.rotate((1 - eased) * (12 if index % 2 == 0 else -12))
+            tile = (-tile_width / 2, -tile_height / 2, tile_width, tile_height)
+            painter.setBrush(QColor("#2e8b57" if index == 3 else "#123b70"))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.drawRoundedRect(*tile, 14, 14)
+            painter.setPen(QColor("#ffffff"))
+            painter.drawText(
+                int(tile[0]),
+                int(tile[1]),
+                tile_width,
+                tile_height,
+                Qt.AlignmentFlag.AlignCenter,
+                letter,
+            )
+            painter.restore()
+        painter.end()
+
+
 def run() -> None:
     app = QApplication(sys.argv)
     app.setApplicationName("Technic Hub Studio")
@@ -846,6 +1035,8 @@ def run() -> None:
         splash.close()
         intro = GearIntroDialog()
         intro.exec()
+        theo_intro = TheoAssemblyDialog()
+        theo_intro.exec()
         window.show()
 
     QTimer.singleShot(1800, finish_splash)

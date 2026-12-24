@@ -5,7 +5,7 @@ import operator
 from collections.abc import Callable
 from typing import Protocol
 
-from .models import Block, Program
+from .models import PORTS, Block, Program
 
 
 class MotorHub(Protocol):
@@ -106,7 +106,7 @@ class ProgramRunner:
         )
 
     async def stop_all(self) -> None:
-        for port in ("A", "B", "C", "D"):
+        for port in getattr(self.hub, "motor_ports", PORTS):
             await self.hub.stop_motor(port)
 
     def _raise_if_cancelled(self) -> None:

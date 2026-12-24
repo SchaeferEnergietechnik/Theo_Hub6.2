@@ -3,6 +3,7 @@ import asyncio
 import pytest
 
 from technic_hub.models import Block, Program
+from technic_hub.mk6_protocol import MK6_PORTS
 from technic_hub.runner import ProgramRunner
 
 
@@ -33,6 +34,15 @@ def test_runner_executes_and_stops_motor() -> None:
     assert hub.operations[1:] == [
         ("stop", port, 0) for port in ("A", "B", "C", "D")
     ]
+
+
+def test_runner_stops_all_six_mk6_motor_ports() -> None:
+    hub = FakeHub()
+    hub.motor_ports = MK6_PORTS
+
+    asyncio.run(ProgramRunner(hub, lambda _port: None).stop_all())
+
+    assert hub.operations == [("stop", port, 0) for port in MK6_PORTS]
 
 
 def test_runner_repeats_previous_steps() -> None:

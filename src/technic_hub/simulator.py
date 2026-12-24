@@ -2,8 +2,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from .mk6_protocol import MK6_PORTS
+
 
 class SimulatorHub:
+    motor_ports = MK6_PORTS
+
     def __init__(self) -> None:
         self.motor_callback: Callable[[str, int], None] | None = None
         self.sensor_callback: Callable[[int, int], None] | None = None
