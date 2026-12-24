@@ -4,6 +4,7 @@ from technic_hub.mk6_protocol import (
     command_telegram,
     connect_telegram,
     encode_advertisement,
+    windows_manufacturer_data,
 )
 
 
@@ -61,3 +62,13 @@ def test_mk6_rejects_invalid_device_or_channel_count() -> None:
         command_telegram(APP_ID, 4, [0] * 6)
     with pytest.raises(ValueError, match="sechs Motorwerte"):
         command_telegram(APP_ID, 1, [0] * 4)
+
+
+def test_windows_manufacturer_data_matches_brickcontroller2_layout():
+    telegram = connect_telegram((0x7B, 0xA7))
+    data = windows_manufacturer_data(telegram)
+
+    assert len(data) == 27
+    assert data[:3] == bytes(3)
+    assert data[3:21] == encode_advertisement(telegram)
+    assert data[21:] == bytes(range(22, 28))

@@ -799,7 +799,7 @@ class MainWindow(QMainWindow):
         QMessageBox.warning(
             self,
             "Technic Hub Studio",
-            f"Dem Inhaber Theo tut es leid, aber es steht ein Problem an: {message}",
+            f"Dem Inhaber Theo tut es leid, aber es steht ein Problem an: {message} Viel Glück!",
         )
 
     def closeEvent(self, event: QCloseEvent) -> None:

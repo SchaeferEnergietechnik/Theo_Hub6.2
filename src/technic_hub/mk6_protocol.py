@@ -62,6 +62,14 @@ def encode_advertisement(telegram: bytes) -> bytes:
     return bytes(frame[header_offset:])
 
 
+def windows_manufacturer_data(telegram: bytes) -> bytes:
+    # Windows sendet keine Flags; drei Füllbytes halten die Whitening-Folge ausgerichtet.
+    data = bytearray(3)
+    data.extend(encode_advertisement(telegram))
+    data.extend(index + 1 for index in range(len(data), 27))
+    return bytes(data)
+
+
 def connect_telegram(app_id: tuple[int, int]) -> bytes:
     _validate_app_id(app_id)
     return bytes((0x6D, *app_id, 0x80, 0x80, 0x80, 0x80, 0x92))
