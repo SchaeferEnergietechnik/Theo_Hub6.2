@@ -52,6 +52,7 @@ from .mk6 import MouldKingMK6Connection
 from .mk6_protocol import MK6_PORTS
 from .models import PORTS, Block, Program
 from .runner import ProgramRunner
+from .seasons import SeasonOverlay
 from .simulator import SimulatorHub
 from .storage import ProgramStore
 
@@ -281,6 +282,7 @@ class MainWindow(QMainWindow):
         self.status_label.setStyleSheet("padding: 7px; background: #eef2f6; border-radius: 5px;")
         outer.addWidget(self.status_label)
         self.setCentralWidget(central)
+        self.season_overlay = SeasonOverlay(self)
 
         save_action = QAction("Programm speichern", self)
         save_action.setShortcut("Ctrl+S")
@@ -906,6 +908,7 @@ class GearIntroDialog(QDialog):
         self.animation_timer.start()
 
         QTimer.singleShot(5000, self._finish)
+        SeasonOverlay(self)
 
     def _animate(self) -> None:
         self.angle = (self.angle + 3.0) % 360.0
@@ -971,6 +974,7 @@ class TheoAssemblyDialog(QDialog):
         self.animation_timer.timeout.connect(self._animate)
         self.animation_timer.start()
         QTimer.singleShot(4500, self._finish)
+        SeasonOverlay(self)
 
     def _animate(self) -> None:
         self.elapsed += self.animation_timer.interval()
