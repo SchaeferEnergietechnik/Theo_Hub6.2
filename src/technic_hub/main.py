@@ -800,6 +800,11 @@ def run() -> None:
     app.setApplicationName("Technic Hub Studio")
     app.setOrganizationName("Schaefer Energietechnik")
 
+    window = MainWindow()
+
+    intro = GearIntroDialog()
+    intro.exec()
+
     splash_pixmap = QPixmap(560, 300)
     splash_pixmap.fill(QColor("#f4f7fb"))
     painter = QPainter(splash_pixmap)
@@ -824,7 +829,6 @@ def run() -> None:
     )
     app.processEvents()
 
-    window = MainWindow()
     splash_timer = QTimer()
     splash_timer.setInterval(180)
     animation_state = {"step": 0}
@@ -844,8 +848,6 @@ def run() -> None:
     def finish_splash() -> None:
         splash_timer.stop()
         splash.close()
-        intro = GearIntroDialog()
-        intro.exec()
         window.show()
 
     QTimer.singleShot(1800, finish_splash)
