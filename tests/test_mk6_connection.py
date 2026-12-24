@@ -12,7 +12,7 @@ from technic_hub.mk6_protocol import (
 )
 
 
-def _install_winrt_mocks(monkeypatch, publishers):
+def _install_winrt_mocks(monkeypatch, publishers, flags_supported=True):
     packages = (
         "winrt",
         "winrt.windows",
@@ -44,13 +44,30 @@ def _install_winrt_mocks(monkeypatch, publishers):
         company_id = 0
         data = b""
 
+    class Advertisement:
+        def __init__(self):
+            self.manufacturer_data = []
+            self.data_sections = []
+            self._flags = 0
+
+        @property
+        def flags(self):
+            return self._flags
+
+        @flags.setter
+        def flags(self, value):
+            if not flags_supported:
+                raise TypeError("cannot be made from a Python value yet")
+            self._flags = value
+
+    class DataSection:
+        data_type = 0
+        data = b""
+
     class Publisher:
         def __init__(self):
             self.status = PublisherStatus.STARTED
-            self.advertisement = types.SimpleNamespace(
-                flags=0,
-                manufacturer_data=[],
-            )
+            self.advertisement = Advertisement()
             publishers.append(self)
 
         def start(self):
@@ -63,10 +80,14 @@ def _install_winrt_mocks(monkeypatch, publishers):
         def write_bytes(self, value):
             self.value = bytes(value)
 
+        def write_byte(self, value):
+            self.value = bytes((value,))
+
         def detach_buffer(self):
             return self.value
 
     advertisement_module = modules["winrt.windows.devices.bluetooth.advertisement"]
+    advertisement_module.BluetoothLEAdvertisementDataSection = DataSection
     advertisement_module.BluetoothLEAdvertisementFlags = AdvertisementFlags
     advertisement_module.BluetoothLEAdvertisementPublisher = Publisher
     advertisement_module.BluetoothLEAdvertisementPublisherStatus = PublisherStatus
@@ -126,6 +147,7 @@ def test_mk6_connection_broadcasts_connect_command_and_neutral_stop(monkeypatch)
 
     connection, name = asyncio.run(exercise_connection())
     assert name == "Mould King MK6.0 (Geräteplatz 2)"
+    assert publishers[0].advertisement.flags == 0x06
     first_data = publishers[0].advertisement.manufacturer_data[0]
     assert first_data.company_id == MANUFACTURER_ID
     assert first_data.data == encode_advertisement(connect_telegram(connection._app_id))
@@ -140,3 +162,21 @@ def test_mk6_connection_broadcasts_connect_command_and_neutral_stop(monkeypatch)
         command_telegram(connection._app_id, 2, [0] * 6)
     )
     assert not connection.is_connected
+
+
+def test_mk6_connection_falls_back_to_flags_data_section(monkeypatch):
+    publishers = []
+    _install_winrt_mocks(monkeypatch, publishers, flags_supported=False)
+    monkeypatch.setattr(mk6, "sys", types.SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(mk6, "_load_or_create_app_id", lambda: (0x7B, 0xA7))
+
+    async def no_wait(_delay):
+        return None
+
+    monkeypatch.setattr(mk6.asyncio, "sleep", no_wait)
+
+    asyncio.run(mk6.MouldKingMK6Connection().connect(1))
+
+    section = publishers[0].advertisement.data_sections[0]
+    assert section.data_type == 0x01
+    assert section.data == b"\x06"

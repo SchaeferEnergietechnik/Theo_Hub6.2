@@ -117,6 +117,8 @@ class MouldKingMK6Connection:
     async def _publish(self, telegram: bytes) -> None:
         try:
             from winrt.windows.devices.bluetooth.advertisement import (
+                BluetoothLEAdvertisementDataSection,
+                BluetoothLEAdvertisementFlags,
                 BluetoothLEAdvertisementPublisher,
                 BluetoothLEAdvertisementPublisherStatus,
                 BluetoothLEManufacturerData,
@@ -138,6 +140,12 @@ class MouldKingMK6Connection:
             manufacturer_data.data = writer.detach_buffer()
 
             publisher = BluetoothLEAdvertisementPublisher()
+            self._set_advertisement_flags(
+                publisher,
+                BluetoothLEAdvertisementFlags,
+                BluetoothLEAdvertisementDataSection,
+                DataWriter,
+            )
             publisher.advertisement.manufacturer_data.append(manufacturer_data)
             publisher.start()
 
@@ -155,6 +163,29 @@ class MouldKingMK6Connection:
 
             publisher.stop()
             raise TimeoutError("Windows hat die MK6.0-Bluetooth-Werbung nicht gestartet.")
+
+    @staticmethod
+    def _set_advertisement_flags(
+        publisher: Any,
+        flags_type: Any,
+        section_type: Any,
+        writer_type: Any,
+    ) -> None:
+        # Das Modul erwartet die drei Flags-Bytes im Paket, sonst passt die
+        # vorberechnete BLE-Whitening-Folge nicht mehr.
+        flags = flags_type.GENERAL_DISCOVERABLE_MODE | flags_type.CLASSIC_NOT_SUPPORTED
+        try:
+            publisher.advertisement.flags = flags
+            return
+        except Exception:
+            # Neuere winrt-Versionen können IReference-Werte nicht aus Python erzeugen.
+            pass
+        writer = writer_type()
+        writer.write_byte(int(flags))
+        section = section_type()
+        section.data_type = 0x01
+        section.data = writer.detach_buffer()
+        publisher.advertisement.data_sections.append(section)
 
     async def _stop_publisher(self) -> None:
         publisher = self._publisher
